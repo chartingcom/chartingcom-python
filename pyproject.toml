@@ -1,0 +1,34 @@
+[project]
+name = "chartingcom"
+version = "0.1.0"
+description = "Official Python SDKs of the Charting APIs"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+# Ranges, so the SDKs install next to their users' own pins; requirements.txt pins a tested set.
+dependencies = [
+    "cryptography>=42",
+    "httpx>=0.28,<1",
+    "pydantic>=2.7,<3",
+    "websockets>=14",
+]
+classifiers = [
+    "Framework :: AsyncIO",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/chartingcom/chartingcom-python"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "chartingcom"
+module-root = ""

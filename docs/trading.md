@@ -1,0 +1,231 @@
+# chartingcom.trading: async Python SDK of the Charting trading API
+
+An asynchronous Python client of the Charting trading API: its REST
+operations and its WebSocket streams. It is the `chartingcom.trading` module of
+the `chartingcom` package.
+
+- Python 3.12 or newer; built on httpx, websockets, pydantic (v2) and
+  cryptography.
+- The data models are generated from the API's contracts. The client, signing,
+  retries and streams are hand-written.
+
+## Installation
+
+Install into a virtual environment: many systems refuse `pip install` into
+their own Python (`externally-managed-environment`). From the root of a
+checkout of this repository:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install .
+```
+
+For a production install, `requirements.txt` pins every dependency with
+hashes, for every platform from Python 3.12 on:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install --require-hashes -r requirements.txt
+.venv/bin/pip install --no-deps .
+```
+
+Run your code with `.venv/bin/python`, or after `source .venv/bin/activate`.
+
+## Quick start
+
+```python
+import asyncio
+import os
+import uuid
+
+from chartingcom.trading import AsyncTradingClient
+from chartingcom.trading.models import (
+    CommandErrorFrame, Instrument, LimitOrder, Order, OrderFrame, PlaceOrderRequest, Side, TimeInForce,
+)
+
+
+async def main() -> None:
+    async with AsyncTradingClient(
+        api_key=os.environ["CHARTING_API_KEY"],
+        private_key=os.environ["CHARTING_PRIVATE_KEY"],  # the PEM text: -----BEGIN PRIVATE KEY----- ...
+    ) as client:
+        accounts = await client.list_accounts()
+        account_id = accounts.accounts[0].account_id
+
+        async with client.events(account_id, connector_code="bybit") as stream:
+            placed = await client.place_order(
+                PlaceOrderRequest(
+                    account_id=account_id,
+                    connector_code="bybit",
+                    instrument=Instrument(exchange="CXBPOT", symbol="BTC/USDT"),
+                    order=Order(side=Side.BUY, quantity="0.001",
+                                limit=LimitOrder(price="50000", time_in_force=TimeInForce.GTC)),
+                ),
+                idempotency_key=str(uuid.uuid4()),
+            )
+            async for frame in stream:
+                match frame:
+                    case OrderFrame(order=order) if order.order_id == placed.order_id:
+                        print("order:", order.status)
+                        break
+                    case CommandErrorFrame(command_id=placed.command_id):
+                        print("rejected:", frame.code, frame.exchange_error)
+                        break
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+- `private_key` is the Ed25519 private key registered with the API key: its
+  unencrypted PEM text (`-----BEGIN PRIVATE KEY-----`, PKCS#8) as a `str` or
+  `bytes`, or a `cryptography` `Ed25519PrivateKey`. Keep it out of your code:
+  read it from the environment or a file (`Path("key.pem").read_text()`).
+- `base_url` defaults to `https://public-api.charting.com`. Pass another for
+  dev or stage.
+- Models take snake_case fields and send the contract's camelCase names.
+- Decimals are strings (`"0.001"`), never floats.
+- Enums are `StrEnum`s: `Side.BUY == "buy"`.
+
+## Examples
+
+Runnable scripts in `examples/` at the root of this repository. Each reads
+`CHARTING_API_KEY` and `CHARTING_PRIVATE_KEY` and uses the key's first
+account and its first connector:
+
+| Script | What it does |
+|---|---|
+| `trading_list_accounts.py` | lists the key's accounts and their connectors |
+| `trading_events_stream.py` | prints orders, fills, positions and balances as they change |
+| `trading_order_data_stream.py` | prints an instrument's trading rules and the account's buying power |
+| `trading_place_and_cancel_order.py` | places a limit order, waits until it is on the book, then cancels it. It places a real order |
+
+## Commands are asynchronous
+
+A trading command's answer (`place_order`, `cancel_order`, ...) is the
+contract's 202. It means the gateway accepted the command, not that the
+exchange ran it:
+- `place_order` returns `order_id`, `request_id` and `command_id`.
+- The outcome arrives on the events stream: `order`, `execution` and
+  `notification` frames, or a `commandError` frame carrying the command's
+  `command_id`.
+
+The SDK never waits for an outcome on its own.
+
+## Retries
+
+| Operation | Automatic retry |
+|---|---|
+| `list_accounts`, `get_connector_capabilities` | yes |
+| `place_order` | yes, with the same `idempotency_key` and the same bytes: a repeat never places a second order |
+| `cancel_order` | yes: the contract says a repeated cancel never touches another order |
+| `amend_order`, `cancel_all_orders`, `close_position`, `close_all_positions`, `add_position_tp_sl` | never |
+
+- **What is retried:** 429 (after `Retry-After`), 5xx, and lost connections.
+  The policy is `RetryPolicy(max_attempts=3)`: exponential backoff with full
+  jitter, and at least `Retry-After`. Pass `retry=` to the client to change it,
+  or `retry=NO_RETRY` to disable it.
+- **What is never retried:** 400, 401, 403 and 404 fail again the same way.
+- **Signing:** every attempt is signed anew.
+- **Bulk operations:** the contract calls cancel-all and close-all safe to
+  repeat. The SDK still never repeats them, because a repeat can catch orders
+  or positions created in between.
+
+## Errors
+
+Every exception is a `ChartingError`:
+
+| Exception | When |
+|---|---|
+| `InvalidRequestError` | 400 `invalid_argument` |
+| `AuthenticationError` | 401: the key, signature or timestamp |
+| `PermissionDeniedError` | 403 |
+| `NotFoundError` | 404 |
+| `RateLimitError` | 429; `retry_after` and `rate_limit` say when to try again |
+| `ServerError` | 5xx on a read |
+| `ApiError` | the base of the above: `status_code`, `code`, `message`, `rate_limit` |
+| `TransportError` | the request got no answer |
+| `CommandOutcomeUnknownError` | a trading command got no answer, or a 5xx, after it was sent. It may or may not have run: follow the events stream, and repeat `place_order` only with its `idempotency_key` |
+| `ResponseValidationError` | a successful answer did not match the SDK's model (a newer gateway). A command that got it was accepted |
+| `StreamError` | a stream could not be opened: refused (`status_code`, `code`), or no HTTP answer at all, such as an unreachable gateway or a handshake timeout (`status_code` is `None`); or it lost its connection, or skipped a `seq` |
+
+- `client.rate_limit` holds the quota window of the latest response.
+- Errors carry no credentials or signature headers.
+- Error answers carry no request id; successful command answers carry
+  `request_id`.
+
+## Streams
+
+```python
+from chartingcom.trading import ReconnectPolicy, Reconnected, UnknownFrame
+
+async with client.events(account_id, "bybit", reconnect=ReconnectPolicy()) as stream:
+    async for frame in stream:
+        match frame:
+            case Reconnected():
+                ...  # frames were missed; the next frame is a snapshot that replaces your state
+            case UnknownFrame(data=data, error=error):
+                ...  # newer than the SDK, or malformed: never dropped silently
+```
+
+**Opening a stream:**
+- `client.events(account_id, connector_code, labels)` and
+  `client.order_data(account_id, connector_code, exchange, symbol, throttling_delay_ms)`
+  open a stream with a signed handshake. `connector_code` is required, as in
+  the REST trading commands.
+- A refused handshake raises `StreamError` with the HTTP `status_code` and the
+  contract's `code`.
+
+**Frames:**
+- Each frame is decoded by its `type` into its model: `SnapshotFrame`,
+  `OrderFrame`, `ExecutionFrame`, `PositionFrame`, `BalanceFrame`,
+  `CommandErrorFrame`, `NotificationFrame`, `WarningFrame`, `ErrorFrame`; and
+  for order data, `OrderDataSnapshotFrame`, `BuyingPowerFrame` and the rest.
+- A frame the SDK cannot decode comes as an `UnknownFrame` holding the raw
+  JSON. That happens when a frame type, field or enum value is newer than the
+  SDK, or the frame is malformed.
+- `seq` is checked to be 1, 2, 3, ... within a connection. A gap raises
+  `StreamError` (`code` `sequence_gap`).
+- `commandError` and `warning` frames are ordinary frames; they don't end the
+  stream.
+
+**Ending and reconnecting:**
+- An `error` frame is the last frame of its connection.
+- Without `reconnect`, iteration ends after an `error` frame. A connection lost
+  without one raises `StreamError`.
+- With `reconnect`, a stream that ended with a transient error (one whose
+  `error` frame carries `retryAfter`) or lost its connection is reopened, with
+  backoff and at least `retryAfter`.
+- A `Reconnected` frame marks the gap. Frames sent while the connection was
+  down (fills, command outcomes) are not recovered. The new connection's
+  snapshot replaces the account state, and `seq` restarts at 1.
+- Errors that are not transient (`permission_denied`, `not_found`,
+  `exchange_access_lost`) end the stream.
+- A reconnect whose handshake fails is tried again, within `max_attempts`,
+  after no answer, a 429 or a 5xx, as REST requests are. A 400, 401, 403 or
+  404 ends the stream with `StreamError` at once.
+
+**Other behaviour:**
+- `await stream.wait_for(predicate, timeout_s)` reads until a frame matches.
+- Pings are answered by the websockets library.
+
+## Signing
+
+`Signer`, `SigningAuth` (an `httpx.Auth`) and `sign_headers` implement the
+contract's "Signing requests":
+- the message is timestamp + API key + receive window + payload;
+- the payload is the raw query of a GET or a stream handshake, or the raw body
+  of a POST, exactly as sent;
+- the timestamp is in Unix milliseconds, and the receive window defaults to
+  5000 ms (`recv_window_ms=`).
+
+Use `sign_headers` to sign a request built by hand.
+
+## Limitations
+
+- **Async only.** There is no synchronous client.
+- **A gateway newer than the SDK:**
+  - a new enum value fails a REST response with `ResponseValidationError`;
+  - on a stream, it gives an `UnknownFrame`.
+- **The signature covers neither the method nor the path.** This is a property
+  of the contract.

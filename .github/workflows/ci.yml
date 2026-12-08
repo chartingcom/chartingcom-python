@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  # Weekly, to catch a new dependency release that breaks the newest set.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.dependencies }} / Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14"]
+        dependencies: [locked, newest]
+        include:
+          - python: "3.12"
+            dependencies: floors
+    env:
+      VENV: ${{ github.workspace }}/../venv
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+
+      - name: Build the sdist, and the wheel from it
+        run: uv build --python "${{ matrix.python }}" --out-dir dist
+
+      - name: Check that requirements.txt is current for pyproject.toml
+        if: matrix.dependencies == 'locked'
+        run: |
+          # uv keeps the pins it finds in its output file, so the lock comes out different only
+          # when pyproject.toml changed and requirements.txt was not regenerated.
+          compile=(pip compile pyproject.toml --universal --python-version 3.12 --generate-hashes)
+          cp requirements.txt "${RUNNER_TEMP}/requirements.txt"
+          uv "${compile[@]}" --quiet --output-file "${RUNNER_TEMP}/requirements.txt" \
+            --custom-compile-command "uv ${compile[*]} -o requirements.txt"
+          if ! diff -u requirements.txt "${RUNNER_TEMP}/requirements.txt"; then
+            echo "::error file=requirements.txt::requirements.txt is stale: run the command in its header"
+            exit 1
+          fi
+
+      - name: Install the wheel into a fresh venv
+        run: |
+          uv venv --python "${{ matrix.python }}" "${VENV}"
+          wheel=(dist/chartingcom-*-py3-none-any.whl)
+          case "${{ matrix.dependencies }}" in
+            locked)
+              uv pip install --python "${VENV}/bin/python" --require-hashes -r requirements.txt
+              uv pip install --python "${VENV}/bin/python" --no-deps "${wheel[@]}"
+              ;;
+            newest)
+              uv pip install --python "${VENV}/bin/python" "${wheel[@]}"
+              ;;
+            floors)
+              # pyproject.toml's dependencies are the direct ones, so they resolve to their lower
+              # bounds.
+              uv pip install --python "${VENV}/bin/python" --resolution lowest-direct \
+                -r pyproject.toml "${wheel[@]}"
+              ;;
+          esac
+          uv pip check --python "${VENV}/bin/python"
+          uv pip list --python "${VENV}/bin/python"
+
+      - name: Import every module of the installed package
+        # From outside the checkout, so Python imports the install, not the source tree.
+        working-directory: ${{ runner.temp }}
+        run: |
+          "${VENV}/bin/python" -I - <<'PY'
+          import importlib
+          import pkgutil
+
+          import chartingcom
+
+          modules = [
+              m.name for m in pkgutil.walk_packages(chartingcom.__path__, "chartingcom.")
+          ]
+          for name in modules:
+              importlib.import_module(name)
+          assert "chartingcom.trading" in modules, modules
+          print(f"chartingcom from {chartingcom.__file__}: {len(modules)} modules imported")
+          PY
