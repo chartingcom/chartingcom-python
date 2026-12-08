@@ -1,4 +1,4 @@
-"""Request signing, as the gateway checks it (openapi.yaml, "Signing requests").
+"""Request signing, as the API checks it ("Signing requests" in the API's documentation).
 
 The signed message is timestamp + API key + receive window + payload. The payload is the raw query
 string of a GET or of a stream handshake, and the raw body of a POST, exactly as sent. The method

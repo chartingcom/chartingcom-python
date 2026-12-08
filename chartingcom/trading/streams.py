@@ -1,5 +1,5 @@
-"""The WebSocket streams of asyncapi.yaml: signed handshakes, frames decoded into the generated
-models, sequence checks, and optional reconnects that make the gap visible.
+"""The trading API's WebSocket streams: signed handshakes, frames decoded into the generated models,
+sequence checks, and optional reconnects that make the gap visible.
 
 The stream delivers what the gateway sends and nothing more: a reconnect opens a new subscription
 whose snapshot replaces the account state, and frames sent while the connection was down (fills,

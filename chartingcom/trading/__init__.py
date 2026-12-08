@@ -1,7 +1,7 @@
-"""Python SDK of the Charting trading API (trd-api-gateway): see README.md.
+"""Async Python SDK of the Charting trading API: https://charting.com/platform-api
 
-The models (`chartingcom.trading.models`) are generated from openapi.yaml and asyncapi.yaml; the
-client, signing, retries and streams are written by hand.
+The models (`chartingcom.trading.models`) are generated from the API's contracts, REST and streams;
+the client, signing, retries and streams are written by hand.
 """
 
 from .auth import PrivateKey, Signer, SigningAuth, load_private_key, sign_headers

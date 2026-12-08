@@ -110,7 +110,7 @@ class AsyncTradingClient:
         )
 
     async def cancel_order(self, request: CancelOrderRequest) -> AcceptedResponse:
-        """Retried: a repeated cancel never touches another order (openapi.yaml)."""
+        """Retried: the API guarantees that a repeated cancel never touches another order."""
         return await self._transport.request(
             "POST", "/api/v1/trading/order/cancel", AcceptedResponse, body=request, retry=self._retry, command=True
         )
