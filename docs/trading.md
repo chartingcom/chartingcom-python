@@ -9,6 +9,56 @@ the `chartingcom` package.
 - The data models are generated from the API's contracts. The client, signing,
   retries and streams are hand-written.
 
+## Supported exchanges
+
+You trade on the exchange accounts you connected to Charting. Each account
+trades through one or more connectors; a request names both.
+
+| Exchange | `connector_code` | `instrument.exchange` | Markets |
+|---|---|---|---|
+| Binance | `binance_spot` | `CXBNCE` | spot |
+| Binance | `binance_usdm` | `CXBNF8` | USDⓈ-M linear perpetuals |
+| Bybit | `bybit` | `CXBPOT` (spot), `CXBYBT` (perpetuals) | spot, spot margin, linear and inverse perpetuals |
+| Exness | `exness` | `FXEXTS`, or the code of the account's type | CFDs |
+| Lighter | `lighter` | `CXLGHT` | spot, linear perpetuals |
+
+- A Binance account has both Binance connectors.
+- `list_accounts()` returns each account's `connector_codes` and `exchanges`.
+  Use those values, not this table, in your requests.
+- Symbols are the ones the marketdata API returns for the exchange
+  (`/api/v1/marketdata/exchanges/{exchange}/securities`). For example,
+  `BTC/USDT` is spot, `BTC/USDT.P` is a linear perpetual, `BTC/USD.IP` is an
+  inverse perpetual, and `EUR/USD` is an Exness CFD.
+
+## API key
+
+1. Open [Account settings](https://charting.com/settings/account), then
+   **Login & Security** and **Personal API Tokens**.
+2. Click **Generate New Token**, name it, and tick the scope
+   **TRADING:ACCESS:WRITE**.
+3. Choose **Expires in** (7, 30 or 60 days) and click **Generate Token**.
+4. Copy the token (`tpk_...`) and save the private key, for example as
+   `trading-key.pem`. Both are shown once.
+5. Export them for the SDK:
+
+   ```bash
+   export CHARTING_API_KEY=tpk_...
+   export CHARTING_PRIVATE_KEY="$(cat trading-key.pem)"
+   ```
+
+Details:
+- The Ed25519 key pair is generated in your browser. Charting keeps only the
+  public key. A lost private key cannot be recovered: generate a new token.
+- A trading key cannot carry other scopes. Market data needs a key of its
+  own.
+- A trading key always expires. Revoke it with **Revoke** next to the token.
+  Its open streams then end within 5 minutes.
+- All keys of an account share one credit quota.
+
+Full guide:
+[Authentication](https://charting.com/docs/platform-api/authentication) and
+[Trading keys and signing](https://charting.com/docs/platform-api/trading/api-keys).
+
 ## Installation
 
 Install into a virtual environment: many systems refuse `pip install` into
@@ -98,7 +148,147 @@ account and its first connector:
 | `trading_list_accounts.py` | lists the key's accounts and their connectors |
 | `trading_events_stream.py` | prints orders, fills, positions and balances as they change |
 | `trading_order_data_stream.py` | prints an instrument's trading rules and the account's buying power |
-| `trading_place_and_cancel_order.py` | places a limit order, waits until it is on the book, then cancels it. It places a real order |
+| `trading_place_and_cancel_order.py` | places a limit order, waits until it is on the book, then cancels it |
+| `trading_market_order.py` | buys at the market price with a slippage tolerance and prints how it filled |
+| `trading_limit_order.py` | rounds the price and quantity to the instrument's steps, then places a limit order |
+| `trading_track_partial_fills.py` | follows a market order's fills one by one: deduplicates them and adds up quantity and fees |
+| `trading_concurrent_orders.py` | places a grid of limit orders concurrently, within the account's limit of 4 requests in flight, then cancels the grid by its label |
+| `trading_recover_after_disconnect.py` | keeps open orders and positions up to date across reconnects and `warning` frames |
+| `trading_recover_unknown_command.py` | retries an order whose outcome is unknown with the same idempotency key, so it is placed once |
+
+Every script except the first three places real orders, at prices far below
+the market where it can. `trading_market_order.py` and
+`trading_track_partial_fills.py` buy at the market.
+
+## Trading models
+
+All models are in `chartingcom.trading.models`. These are the ones you trade
+with.
+
+### What you trade: `PlaceOrderRequest`
+
+```python
+PlaceOrderRequest(
+    account_id=account_id,                 # AccountInfo.account_id from list_accounts()
+    connector_code="bybit",                # one of AccountInfo.connector_codes
+    instrument=Instrument(exchange="CXBPOT", symbol="BTC/USDT"),
+    label="grid-btc-1",                    # optional: tag a strategy's orders, cancel them together
+    order=Order(...),
+)
+```
+
+### The order: `Order`
+
+Set `side` and `quantity`, exactly one of `market` and `limit`, and add the
+rest as needed:
+
+| Field | Meaning |
+|---|---|
+| `market=MarketOrder(slippage_tolerance=...)` | fill at the market price. `slippage_tolerance` limits the fill distance from the best quote, in `price_steps` or `percent` |
+| `limit=LimitOrder(price, time_in_force)` | rest on the book at `price` or better; `TimeInForce.GTC`, `IOC` or `FOK` |
+| `stop=Stop(trigger_price, trigger_direction)` | wait off the book until the price `RISES_TO` or `FALLS_TO` `trigger_price`; `trigger_by` picks last, mark or index price |
+| `trailing_stop=TrailingStop(distance=...)` | trigger once the price retraces by `distance` (`price` or `percent`) from its best; `activation` delays the start |
+| `take_profit`, `stop_loss` | `TpSl(trigger_price, limit_price=None)`: placed with the order. When one triggers, the other is cancelled. With no `limit_price` it closes at market |
+| `reduce_only` | derivatives: only reduce the position |
+| `is_leverage` | spot: trade on margin, where the account has spot margin |
+| `position_mode` | the account's `ONE_WAY` or `HEDGE` mode, from `AccountSettings` |
+
+```python
+# Stop-limit: buy at 61000 once the price rises to 60500.
+Order(side=Side.BUY, quantity="0.01",
+      limit=LimitOrder(price="61000"),
+      stop=Stop(trigger_price="60500", trigger_direction=TriggerDirection.RISES_TO))
+
+# Market order with take-profit and stop-loss.
+Order(side=Side.BUY, quantity="0.01", market=MarketOrder(),
+      take_profit=TpSl(trigger_price="65000"), stop_loss=TpSl(trigger_price="58000"))
+```
+
+**`quantity` units** differ by market: the base asset (BTC of BTC/USDT), lots
+(Exness: 1 lot of EUR/USD is 100000 EUR) or the quote asset (Bybit inverse
+perpetuals are sized in USD). `InstrumentInfo.quantity_unit` gives the unit.
+
+**Exchange differences:**
+
+| Exchange | What to know |
+|---|---|
+| Bybit | `take_profit`/`stop_loss` are attached to the order. On perpetuals, once the order fills, they become separate orders on the position (`OrderState.parent_order_id`, `tp_sl_leg.pair_id`) |
+| Binance spot | `take_profit`/`stop_loss` make an OTO/OTOCO order list. They need `limit`, and no `stop`, `trailing_stop` or `reduce_only`. Cancelling any leg cancels the whole list. A trailing stop `activation` needs a `direction`. An amend cancels and replaces the order |
+| Binance USD-M | `take_profit`/`stop_loss` are not accepted on the order. Place the order, then call `add_position_tp_sl`. Leave `activation.direction` unset |
+| Exness | take-profit and stop-loss are price levels on the order and its position, not separate orders. Quantities are in lots |
+| Spot markets | `market.market_unit` chooses base or quote quantity |
+
+`get_connector_capabilities(connector_code)` lists what each connector
+accepts on each market: order types, trailing-stop kinds, TP/SL and amend
+rules. An absent object means unsupported. The same, as tables:
+[Connector capabilities](trading-capabilities.md).
+
+### Before you send: the order-data stream
+
+`client.order_data(account_id, connector_code, exchange, symbol)` streams an
+instrument's rules and your buying power. The exchange rejects a price off
+its step and a quantity below the minimum: check them here first.
+
+| Model | Fields to use |
+|---|---|
+| `InstrumentInfo` (in the snapshot, then `InstrumentInfoFrame`) | `price` and `quantity` (`min`, `max`, `step`), `cost`, `quantity_unit`, `contract_size`, `leverage`, `fees`, `funding_rate_hourly` (perpetuals), `slippage` and `trailing_stop` bounds |
+| `AccountSettings` | `position_mode`, `margin_mode`, `leverage_buy`, `leverage_sell` |
+| `BuyingPowerFrame` | `buy` and `sell`: `margin` (with leverage or borrowing) and `available` (own funds, spot) |
+| `RiskLimits`, `SpotMarginBorrow` | margin rates and position limit (derivatives); borrowing rates and limits (spot margin) |
+
+Exness only: `InstrumentInfo.exness_commissions` (in place of `fees`) and
+`swap` (overnight swap per lot), and the higher-margin window
+`AccountSettings.exchange_specific.exness.hmr_leverage_period`.
+
+### What happens: the events stream
+
+`client.events(account_id, connector_code)` starts with a `SnapshotFrame`
+(`totals`, `balances`, `open_orders`, `positions`), then sends a frame for
+every change.
+
+**`OrderState`** (`OrderFrame.order`):
+- `order_id`: the id from `place_order`. Use it to cancel or amend.
+- `status`: `ACCEPTED` (taken by Charting, not on the exchange yet; it cannot
+  be cancelled yet), then `PLACED`, `PENDING`, `PARTIALLY_FILLED`. It ends
+  with `FILLED`, `PARTIALLY_FILLED_CLOSED`, `REJECTED`, `CANCELED` or
+  `CLOSED`.
+- `kind`: `MARKET`, `LIMIT`, `STOP_LOSS_MARKET`, `TRAILING_STOP_LIMIT`, and
+  so on.
+- `cum_exec_quantity`, `avg_price`: filled so far.
+- `replaces_order_id`: where an exchange amends by cancel and replace, the
+  new order points to the old one.
+
+**`Execution`** (`ExecutionFrame.execution`) is one fill:
+- deduplicate by `exec_id`;
+- `exec_type` `TRADE` is a fill; `FUNDING` and others are fees and
+  settlements;
+- `exec_price`, `exec_quantity`, `exec_fee`, `fee_currency`, `is_maker`,
+  `exec_pnl` (realized).
+
+**`Position`** (`PositionFrame.position`):
+- `position_id` names it in `close_position` and `add_position_tp_sl`;
+- `side`, `size` (`"0"` means closed), `avg_price`, `mark_price`,
+  `liq_price`, `unrealized_pnl`, `leverage`.
+
+**`Balance`, `Totals`** (`BalanceFrame`):
+- `Balance`: per asset `equity`, `wallet_balance`, `available_balance`;
+- `Totals`: account-wide `equity`, `available_balance`.
+
+A `CommandErrorFrame` with your `command_id` means the command failed.
+`exchange_error` carries the exchange's own code and message.
+
+### Exchange-specific fields
+
+Fields only one exchange reports are in `exchange_specific.<exchange>`. At
+most one is set:
+
+| Model | Bybit (`bybit`) | Binance (`binance_spot`, `binance_usdm`) | Exness (`exness`) | Lighter (`lighter`) |
+|---|---|---|---|---|
+| `OrderState` | `cum_exec_fee`, `tpsl_mode`, `tp_trigger_by`, `sl_trigger_by` | spot: `order_list_id`, `waits_for_working_order` (an OTO leg waiting for its order to fill) | `exness_order_type`, `reason` | |
+| `Execution` | `mark_price`, `closed_size`, `stop_order_type` | `order_type` | `deal_type`, `position_id`, `profit_currency` (currency of `exec_pnl`), `open_spread`, `close_spread` | `order_type` |
+| `Position` | `take_profit`, `stop_loss`, `trailing_stop`, `cum_realised_pnl`, `adl_rank_indicator` | | `swap`, `commission`, `margin_rate`, `hmr_leverage_period` | |
+| `Balance` | `borrowed`, `accrued_interest` (spot margin) | | | |
+| `Totals` | | | `currency`, `leverage` | |
 
 ## Commands are asynchronous
 
