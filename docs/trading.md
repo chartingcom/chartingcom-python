@@ -297,7 +297,7 @@ contract's 202. It means the gateway accepted the command, not that the
 exchange ran it:
 - `place_order` returns `order_id`, `request_id` and `command_id`.
 - The outcome arrives on the events stream: `order`, `execution` and
-  `notification` frames, or a `commandError` frame carrying the command's
+  `position` frames, or a `commandError` frame carrying the command's
   `command_id`.
 
 The SDK never waits for an outcome on its own.
@@ -369,7 +369,7 @@ async with client.events(account_id, "bybit", reconnect=ReconnectPolicy()) as st
 **Frames:**
 - Each frame is decoded by its `type` into its model: `SnapshotFrame`,
   `OrderFrame`, `ExecutionFrame`, `PositionFrame`, `BalanceFrame`,
-  `CommandErrorFrame`, `NotificationFrame`, `WarningFrame`, `ErrorFrame`; and
+  `CommandErrorFrame`, `WarningFrame`, `ErrorFrame`; and
   for order data, `OrderDataSnapshotFrame`, `BuyingPowerFrame` and the rest.
 - A frame the SDK cannot decode comes as an `UnknownFrame` holding the raw
   JSON. That happens when a frame type, field or enum value is newer than the

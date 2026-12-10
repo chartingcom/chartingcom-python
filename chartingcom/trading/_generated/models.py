@@ -488,9 +488,9 @@ class AmendRules(BaseModel):
     replaces_order: Annotated[bool, Field(alias="replacesOrder")]
     """
     The exchange cannot amend in place: an amend cancels the order and
-    places a new one, which continues under a new `orderId` (see the
-    `notification` frame of the events stream, `order.kind`
-    `replaced`).
+    places a new one, which continues under a new `orderId`. On the
+    events stream the new order's frames carry `replacesOrderId`, the
+    id of the order it replaces.
 
     """
     quantity_change_unsupported: Annotated[bool, Field(alias="quantityChangeUnsupported")]
@@ -891,27 +891,6 @@ class StopOrderType(StrEnum):
     TRAILING_PROFIT = "trailingProfit"
 
 
-class TpSlState(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    trigger_price: Annotated[
-        str | None,
-        Field(alias="triggerPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    limit_price: Annotated[
-        str | None,
-        Field(alias="limitPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
-
-
 class TrailingStopActivationState(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -963,81 +942,6 @@ class HmrLeveragePeriod(BaseModel):
     ] = None
     """
     Leverage applied to what is opened during the window.
-    """
-
-
-class NotificationOrderKind(StrEnum):
-    PLACED = "placed"
-    FAILURE = "failure"
-    REJECTED = "rejected"
-    CANCELLED = "cancelled"
-    UPDATED = "updated"
-    REPLACED = "replaced"
-    FAILED_REPLACE = "failedReplace"
-    REPLACE_STATUS_UNKNOWN = "replaceStatusUnknown"
-    REPLACE_ORDER_LOST = "replaceOrderLost"
-
-
-class TpSlKind(StrEnum):
-    TAKE_PROFIT = "takeProfit"
-    STOP_LOSS = "stopLoss"
-    SPOT_BRACKET = "spotBracket"
-    TAKE_PROFIT_STOP_LOSS = "takeProfitStopLoss"
-
-
-class NotificationPositionKind(StrEnum):
-    CLOSED = "closed"
-    REVERSED = "reversed"
-
-
-class NotificationTpSl(BaseModel):
-    """
-    What an add or replace take-profit/stop-loss request asked for; `message` is set when it failed.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    message: str | None = None
-    position: PositionRef | None = None
-    pair_id: Annotated[str | None, Field(alias="pairId")] = None
-    take_profit: Annotated[TpSlState | None, Field(alias="takeProfit")] = None
-    stop_loss: Annotated[TpSlState | None, Field(alias="stopLoss")] = None
-    size: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-
-
-class NotificationClosePosition(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    message: str | None = None
-    position: PositionRef | None = None
-
-
-class HmrEntry(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    instrument: Instrument | None = None
-    start: AwareDatetime | None = None
-    end: AwareDatetime | None = None
-    effective_leverage: Annotated[
-        str | None,
-        Field(
-            alias="effectiveLeverage",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    leverage: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    The instrument's leverage outside the window.
     """
 
 
@@ -1969,123 +1873,6 @@ class TrailingStopState(BaseModel):
     trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
 
 
-class NotificationOrderTpSl(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    kind: TpSlKind | None = None
-    pair_id: Annotated[str | None, Field(alias="pairId")] = None
-
-
-class NotificationExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    instrument: Instrument | None = None
-    side: Side | None = None
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-    order_kind: Annotated[OrderKind | None, Field(alias="orderKind")] = None
-    order_quantity: Annotated[
-        str | None,
-        Field(alias="orderQuantity", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    order_price: Annotated[
-        str | None,
-        Field(alias="orderPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    exec_price: Annotated[
-        str | None,
-        Field(alias="execPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    exec_quantity: Annotated[
-        str | None,
-        Field(alias="execQuantity", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    leaves_quantity: Annotated[
-        str | None,
-        Field(alias="leavesQuantity", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-
-
-class NotificationPosition(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    kind: NotificationPositionKind | None = None
-    """
-    `reversed` - the position flipped side in one-way mode.
-    """
-    message: str | None = None
-    instrument: Instrument | None = None
-    position_side: Annotated[PositionSideOrBoth | None, Field(alias="positionSide")] = None
-    size: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    avg_price: Annotated[
-        str | None,
-        Field(alias="avgPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    position_id: Annotated[str | None, Field(alias="positionId")] = None
-
-
-class NotificationHmr(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    entries: list[HmrEntry] | None = None
-
-
-class NotificationSetPositionTrailingStop(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    message: str | None = None
-    position: PositionRef | None = None
-    trailing_stop: Annotated[TrailingStopState | None, Field(alias="trailingStop")] = None
-
-
-class NotificationCloseAllPositions(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    message: str | None = None
-    instrument: Instrument | None = None
-    market: Market | None = None
-    position_side: Annotated[PositionSide | None, Field(alias="positionSide")] = None
-    unrealized_pnl: Annotated[UnrealizedPnlSign | None, Field(alias="unrealizedPnl")] = None
-
-
-class NotificationCancelAllOrders(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    message: str | None = None
-    label: str | None = None
-    side: Side | None = None
-    order_filter: Annotated[OrderFilter | None, Field(alias="orderFilter")] = None
-    instrument: Instrument | None = None
-    market: Market | None = None
-
-
 class OrderExchangeSpecific(BaseModel):
     """
     Fields only one exchange reports. At most one arm is set.
@@ -2132,6 +1919,13 @@ class ExnessExecution(BaseModel):
 
 
 class LighterExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+
+
+class AsterExecution(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
@@ -2568,7 +2362,7 @@ class Position(BaseModel):
         Field(alias="positionValue", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
     ] = None
     """
-    Decimal number as a string.
+    In the instrument's settlement asset, as `unrealizedPnl`. Exness reports it in the account currency.
     """
     avg_price: Annotated[
         str | None,
@@ -2603,7 +2397,22 @@ class Position(BaseModel):
         Field(alias="unrealizedPnl", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
     ] = None
     """
-    Decimal number as a string.
+    In the instrument's settlement asset, on every exchange. The quote asset, or the base asset of an inverse contract.
+    """
+    unrealized_pnl_account: Annotated[
+        str | None,
+        Field(
+            alias="unrealizedPnlAccount",
+            examples=["0.001"],
+            pattern="^-?[0-9]+(\\.[0-9]+)?$",
+        ),
+    ] = None
+    """
+    `unrealizedPnl` in the account currency `unrealizedPnlAccountCurrency`. Present only where the exchange values positions in the account currency (Exness).
+    """
+    unrealized_pnl_account_currency: Annotated[str | None, Field(alias="unrealizedPnlAccountCurrency")] = None
+    """
+    Currency of `unrealizedPnlAccount` (`USD`, `USC`, `JPY`, ...). Present together with it.
     """
     unrealized_pnl_percent: Annotated[
         str | None,
@@ -2671,148 +2480,6 @@ class AccountSettingsExchangeSpecific(BaseModel):
     exness: ExnessAccountSettings | None = None
 
 
-class NotificationOrder(BaseModel):
-    """
-    The outcome of an order request.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    kind: NotificationOrderKind
-    """
-    `replaced` - an amend on a connector that cannot amend in place
-    (`replacesOrder`) cancelled the order and placed a new one: the
-    order continues under `replacementOrderId`. `failedReplace` - such
-    an amend did not apply and the order keeps its previous parameters,
-    under `replacementOrderId` when it was re-placed.
-    `replaceStatusUnknown` - no verdict yet: watch both ids.
-    `replaceOrderLost` - the old order was cancelled and nothing could
-    be placed: no working order is left.
-
-    """
-    message: str | None = None
-    order_id: Annotated[str | None, Field(alias="orderId")] = None
-    """
-    The order the request was about.
-    """
-    replacement_order_id: Annotated[str | None, Field(alias="replacementOrderId")] = None
-    """
-    The id the order continues under after a cancel-and-place amend.
-    """
-    instrument: Instrument | None = None
-    side: Side | None = None
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-    order_kind: Annotated[OrderKind | None, Field(alias="orderKind")] = None
-    exchange_order_type: Annotated[str | None, Field(alias="exchangeOrderType")] = None
-    quantity: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    limit_price: Annotated[
-        str | None,
-        Field(alias="limitPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    trigger_price: Annotated[
-        str | None,
-        Field(alias="triggerPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    previous_quantity: Annotated[
-        str | None,
-        Field(
-            alias="previousQuantity",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Before an amend; equal to `quantity` when the amend did not apply.
-    """
-    previous_limit_price: Annotated[
-        str | None,
-        Field(
-            alias="previousLimitPrice",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    previous_trigger_price: Annotated[
-        str | None,
-        Field(
-            alias="previousTriggerPrice",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    tp_sl: Annotated[NotificationOrderTpSl | None, Field(alias="tpSl")] = None
-    """
-    Present when the order is a take-profit/stop-loss leg.
-    """
-
-
-class Notification(BaseModel):
-    """
-    A notification about a request or an account event. Exactly one of the
-    objects other than `timestamp` is set. A request outcome carries
-    `message` when it failed.
-
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    timestamp: AwareDatetime | None = None
-    order: NotificationOrder | None = None
-    execution: NotificationExecution | None = None
-    position: NotificationPosition | None = None
-    cancel_all_orders: Annotated[NotificationCancelAllOrders | None, Field(alias="cancelAllOrders")] = None
-    """
-    Outcome of /api/v1/trading/order/cancel-all.
-    """
-    close_position: Annotated[NotificationClosePosition | None, Field(alias="closePosition")] = None
-    """
-    Outcome of /api/v1/trading/position/close.
-    """
-    close_all_positions: Annotated[NotificationCloseAllPositions | None, Field(alias="closeAllPositions")] = None
-    """
-    Outcome of /api/v1/trading/position/close-all.
-    """
-    add_position_tp_sl: Annotated[NotificationTpSl | None, Field(alias="addPositionTpSl")] = None
-    """
-    Outcome of /api/v1/trading/position/add-tpsl.
-    """
-    replace_position_tp_sl: Annotated[NotificationTpSl | None, Field(alias="replacePositionTpSl")] = None
-    """
-    Outcome of a take-profit/stop-loss replacement made in Charting.
-    """
-    set_position_trailing_stop: Annotated[
-        NotificationSetPositionTrailingStop | None,
-        Field(alias="setPositionTrailingStop"),
-    ] = None
-    """
-    Outcome of a position trailing stop set in Charting.
-    """
-    hmr: NotificationHmr | None = None
-    """
-    Higher margin requirements (Exness) for instruments the account
-    holds a position on: sent when a window is about to start or is in
-    force.
-
-    """
-
-
 class ExecutionExchangeSpecific(BaseModel):
     """
     Fields only one exchange reports. At most one arm is set.
@@ -2825,6 +2492,7 @@ class ExecutionExchangeSpecific(BaseModel):
     binance_spot: Annotated[BinanceSpotExecution | None, Field(alias="binanceSpot")] = None
     binance_usdm: Annotated[BinanceUsdmExecution | None, Field(alias="binanceUsdm")] = None
     lighter: LighterExecution | None = None
+    aster: AsterExecution | None = None
     exness: ExnessExecution | None = None
 
 
@@ -2910,25 +2578,6 @@ class BalanceFrame(BaseModel):
     """
     The balances that changed.
     """
-
-
-class NotificationFrame(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    type: Literal["notification"]
-    seq: Annotated[int, Field(ge=1)]
-    """
-    Number of the data frame within this connection, starting at 1 with the snapshot.
-    """
-    connector_code: Annotated[str | None, Field(alias="connectorCode", examples=["binance_usdm"])] = None
-    """
-    Exchange connector the account trades the instrument through, such as
-    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
-    /api/v1/trading/account/list. Required in every trading command.
-
-    """
-    notification: Notification
 
 
 class MarketCapabilities(BaseModel):
@@ -3276,7 +2925,6 @@ class EventsStreamFrame(
         | PositionFrame
         | BalanceFrame
         | CommandErrorFrame
-        | NotificationFrame
         | MarginModeFrame
         | SpotMarginTradeFrame
         | ExecutionRebateFrame
@@ -3291,7 +2939,6 @@ class EventsStreamFrame(
         | PositionFrame
         | BalanceFrame
         | CommandErrorFrame
-        | NotificationFrame
         | MarginModeFrame
         | SpotMarginTradeFrame
         | ExecutionRebateFrame
