@@ -10,11 +10,13 @@ Official Python SDKs of the Charting APIs, in one package: `chartingcom`.
 
 Trade on your exchange accounts connected to Charting: **Binance** (spot and
 USDⓈ-M perpetuals), **Bybit** (spot, spot margin, linear and inverse
-perpetuals), **Exness** (CFDs) and **Lighter** (spot and perpetuals).
+perpetuals), **Exness** (CFDs) and **Lighter** (spot and perpetuals). Read
+market data: exchanges and instruments, historical and live candles.
 
 | Module | API | Docs |
 |---|---|---|
 | `chartingcom.trading` | the trading API: REST operations and WebSocket streams (async) | [docs/trading.md](docs/trading.md) |
+| `chartingcom.marketdata` | the marketdata API: exchanges, instruments, historical and live candles (async) | [docs/marketdata.md](docs/marketdata.md) |
 
 Python 3.12 or newer.
 
@@ -67,6 +69,9 @@ Run your code with `.venv/bin/python`, or after `source .venv/bin/activate`.
 
 More: [API key](docs/trading.md#api-key) and
 [Authentication](https://charting.com/docs/platform-api/authentication).
+
+The marketdata API takes a key with the marketdata read scope instead, sent
+unsigned: see [docs/marketdata.md](docs/marketdata.md#api-key).
 
 ## Usage
 

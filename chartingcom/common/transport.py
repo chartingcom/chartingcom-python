@@ -1,17 +1,18 @@
-"""The SDK's HTTP transport: one signed httpx.AsyncClient per SDK client, and the single request
-method every REST operation goes through."""
+"""The SDKs' HTTP transport: one authenticated httpx.AsyncClient per SDK client, and the single
+request method every REST operation goes through."""
 
 import asyncio
+from collections.abc import Mapping, Sequence
 
 import httpx
 from pydantic import BaseModel
 from pydantic import ValidationError as PydanticValidationError
 
-from ._generated.models import ErrorResponse
-from .auth import Signer, SigningAuth
+from .auth import HeadersAuth, RequestAuth
 from .exceptions import (
     ApiError,
     AuthenticationError,
+    ChartingError,
     CommandOutcomeUnknownError,
     InvalidRequestError,
     NotFoundError,
@@ -20,10 +21,12 @@ from .exceptions import (
     RateLimitError,
     ResponseValidationError,
     ServerError,
-    ChartingError,
     TransportError,
 )
 from .retry import RetryPolicy
+
+# A query parameter's value; a sequence is sent as the parameter repeated.
+QueryValue = str | Sequence[str]
 
 # httpx errors raised before the request left the client: it cannot have reached the gateway.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
@@ -41,17 +44,28 @@ _ERRORS_BY_STATUS: dict[int, type[ApiError]] = {
 _RETRYABLE = (RateLimitError, ServerError, TransportError)
 
 
+class _ErrorBody(BaseModel):
+    code: str
+    message: str
+
+
+class _ErrorResponse(BaseModel):
+    """`{"error": {"code", "message"}}`: the error response of every Charting API."""
+
+    error: _ErrorBody
+
+
 class Transport:
     def __init__(
         self,
         base_url: str,
-        signer: Signer,
+        auth: RequestAuth,
         timeout_s: float,
         http_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._client = httpx.AsyncClient(
             base_url=base_url,
-            auth=SigningAuth(signer),
+            auth=HeadersAuth(auth),
             timeout=timeout_s,
             transport=http_transport,
         )
@@ -69,16 +83,17 @@ class Transport:
         retry: RetryPolicy,
         command: bool,
         body: BaseModel | None = None,
-        params: dict[str, str] | None = None,
+        params: Mapping[str, QueryValue] | None = None,
         headers: dict[str, str] | None = None,
     ) -> T:
         """Sends the request, retrying under `retry`. The body is serialized once, so every attempt
-        sends the same bytes and headers (an Idempotency-Key among them), each signed anew. A
+        sends the same bytes and headers (an Idempotency-Key among them), each authenticated anew. A
         `command` whose outcome stays uncertain raises CommandOutcomeUnknownError."""
         content = None if body is None else body.model_dump_json(by_alias=True, exclude_none=True).encode()
         request_headers = dict(headers or {})
         if content is not None:
             request_headers["Content-Type"] = "application/json"
+        query = None if params is None else {name: _query_value(value) for name, value in params.items()}
         attempt = 0
         while True:
             attempt += 1
@@ -86,7 +101,7 @@ class Transport:
             error: ChartingError
             try:
                 response = await self._client.request(
-                    method, path, content=content, params=params, headers=request_headers
+                    method, path, content=content, params=query, headers=request_headers
                 )
             except _NOT_SENT as cause:
                 error = TransportError(f"{method} {path} was not sent: {cause!r}")
@@ -107,6 +122,10 @@ class Transport:
             await asyncio.sleep(retry.delay_s(attempt, retry_after_s))
 
 
+def _query_value(value: QueryValue) -> str | list[str]:
+    return value if isinstance(value, str) else list(value)
+
+
 def _parsed[T: BaseModel](response: httpx.Response, response_model: type[T]) -> T:
     try:
         return response_model.model_validate_json(response.content)
@@ -116,8 +135,8 @@ def _parsed[T: BaseModel](response: httpx.Response, response_model: type[T]) -> 
 
 def _api_error(response: httpx.Response, rate_limit: RateLimit | None) -> ApiError:
     try:
-        error = ErrorResponse.model_validate_json(response.content).error
-        code, message = str(error.code), error.message
+        error = _ErrorResponse.model_validate_json(response.content).error
+        code, message = error.code, error.message
     except PydanticValidationError:
         code, message = "unknown", response.text
     retry_after = response.headers.get("Retry-After")

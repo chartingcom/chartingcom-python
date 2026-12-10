@@ -6,9 +6,9 @@ and the path are not signed.
 """
 
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 
-import httpx
+from chartingcom.common.auth import HeadersAuth
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
@@ -82,15 +82,8 @@ def sign_headers(
     }
 
 
-class SigningAuth(httpx.Auth):
+class SigningAuth(HeadersAuth):
     """Signs every request of an httpx client, each attempt with a fresh timestamp."""
 
-    requires_request_body = True
-
     def __init__(self, signer: Signer) -> None:
-        self._signer = signer
-
-    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
-        payload = request.content if request.method == "POST" else request.url.query
-        request.headers.update(self._signer.headers(payload))
-        yield request
+        super().__init__(signer)

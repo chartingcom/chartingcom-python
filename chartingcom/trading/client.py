@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+from chartingcom.common.transport import Transport
 
 from ._generated.models import (
     AcceptedResponse,
@@ -30,7 +31,6 @@ from .auth import DEFAULT_RECV_WINDOW_MS, PrivateKey, Signer, now_ms
 from .exceptions import RateLimit
 from .retry import NO_RETRY, RetryPolicy
 from .streams import ReconnectPolicy, TradingStream
-from .transport import Transport
 
 DEFAULT_BASE_URL = "https://public-api.charting.com"
 DEFAULT_TIMEOUT_S = 15.0
