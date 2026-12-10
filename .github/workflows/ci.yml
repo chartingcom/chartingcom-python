@@ -89,6 +89,7 @@ jobs:
           ]
           for name in modules:
               importlib.import_module(name)
-          assert "chartingcom.trading" in modules, modules
+          for expected in ("chartingcom.common", "chartingcom.marketdata", "chartingcom.trading"):
+              assert expected in modules, modules
           print(f"chartingcom from {chartingcom.__file__}: {len(modules)} modules imported")
           PY

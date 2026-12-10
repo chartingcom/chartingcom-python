@@ -25,6 +25,8 @@ connector does not support is rejected.
 | `exness` CFDs | yes | not set | last; stop-market only | no |
 | `lighter` spot | yes | GTC, IOC | no | no |
 | `lighter` perpetuals | yes | GTC, IOC | mark | no |
+| `aster_spot` | yes | GTC, IOC | last | no |
+| `aster` perpetuals | yes | GTC, IOC | last, mark | market only; `percent` distance, `trigger_by` last or mark |
 
 ## Order options
 
@@ -37,6 +39,8 @@ connector does not support is rejected.
 | `exness` CFDs | lots | base | no | market and limit orders, without `stop` | no | no |
 | `lighter` spot | base asset | base | percent | no | no | no |
 | `lighter` perpetuals | base asset | base | percent | market and limit orders, without `stop` | yes | no |
+| `aster_spot` | base asset | base, quote (quote: a buy only, and not with `stop`) | no | no | no | no |
+| `aster` perpetuals | base asset | base | no | market and limit orders, without `stop` | yes | no |
 
 ## Amending orders
 
@@ -48,6 +52,8 @@ connector does not support is rejected.
 | `exness` | in place | in place | no |
 | `lighter` spot | in place | no | yes |
 | `lighter` perpetuals | in place | in place | yes |
+| `aster_spot` | replaced | replaced | yes |
+| `aster` perpetuals | in place | replaced | yes |
 
 - **Replaced:** the exchange cannot amend in place. The amend cancels the
   order and places a new one with a new `order_id`. The new order's
@@ -65,4 +71,5 @@ Derivatives and CFDs only.
 | `binance_usdm` | any `size`; market only (`limit_price` rejected) | no |
 | `exness` | the whole position only; market only | no |
 | `lighter` perpetuals | any `size`; limit or market | percent |
+| `aster` perpetuals | the whole position only; market only | no |
 
