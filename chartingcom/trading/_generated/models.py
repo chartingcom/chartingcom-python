@@ -535,6 +535,404 @@ class TimeInForce(StrEnum):
     FOK = "fok"
 
 
+class Leverage(BaseModel):
+    """
+    The leverage to set: `oneWay` for the instrument as a whole, or `buy`
+    and `sell` for each side of a hedge-mode position. Set `oneWay`, or at
+    least one of `buy` and `sell`; a side left out keeps its leverage.
+    The instrument's bounds are `instrumentInfo.leverage` of the
+    order-data stream.
+
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    one_way: Annotated[
+        str | None,
+        Field(
+            alias="oneWay",
+            examples=["0.001"],
+            pattern="^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$",
+        ),
+    ] = None
+    """
+    Positive decimal number as a string; zero is rejected.
+    """
+    buy: Annotated[
+        str | None,
+        Field(
+            examples=["0.001"],
+            pattern="^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$",
+        ),
+    ] = None
+    """
+    Leverage of the long side (hedge mode).
+    """
+    sell: Annotated[
+        str | None,
+        Field(
+            examples=["0.001"],
+            pattern="^(0*[1-9][0-9]*(\\.[0-9]+)?|0+\\.[0-9]*[1-9][0-9]*)$",
+        ),
+    ] = None
+    """
+    Leverage of the short side (hedge mode).
+    """
+
+
+class SetLeverageRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    account_id: Annotated[
+        str,
+        Field(
+            alias="accountId",
+            examples=["4b8e2f6a-91c3-4d57-a0e8-3f1c7b9d2e45"],
+            min_length=1,
+        ),
+    ]
+    """
+    Id of the exchange account (a UUID), as listed in `accountId` by /api/v1/trading/account/list. Not the account's title.
+    """
+    connector_code: Annotated[str, Field(alias="connectorCode", examples=["binance_usdm"])]
+    """
+    Exchange connector the account trades the instrument through, such as
+    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
+    /api/v1/trading/account/list. Required in every trading command.
+
+    """
+    instrument: Instrument
+    leverage: Leverage
+
+
+class SetPositionModeRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    account_id: Annotated[
+        str,
+        Field(
+            alias="accountId",
+            examples=["4b8e2f6a-91c3-4d57-a0e8-3f1c7b9d2e45"],
+            min_length=1,
+        ),
+    ]
+    """
+    Id of the exchange account (a UUID), as listed in `accountId` by /api/v1/trading/account/list. Not the account's title.
+    """
+    connector_code: Annotated[str, Field(alias="connectorCode", examples=["binance_usdm"])]
+    """
+    Exchange connector the account trades the instrument through, such as
+    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
+    /api/v1/trading/account/list. Required in every trading command.
+
+    """
+    position_mode: Annotated[PositionMode, Field(alias="positionMode")]
+    instrument: Instrument | None = None
+    """
+    The instrument to switch. Omitted switches the whole account. Not
+    every connector supports both: one that does not rejects the
+    request with 400.
+
+    """
+
+
+class MarginMode(StrEnum):
+    CROSS = "cross"
+    ISOLATED = "isolated"
+    PORTFOLIO = "portfolio"
+
+
+class SetMarginModeRequest(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    account_id: Annotated[
+        str,
+        Field(
+            alias="accountId",
+            examples=["4b8e2f6a-91c3-4d57-a0e8-3f1c7b9d2e45"],
+            min_length=1,
+        ),
+    ]
+    """
+    Id of the exchange account (a UUID), as listed in `accountId` by /api/v1/trading/account/list. Not the account's title.
+    """
+    connector_code: Annotated[str, Field(alias="connectorCode", examples=["binance_usdm"])]
+    """
+    Exchange connector the account trades the instrument through, such as
+    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
+    /api/v1/trading/account/list. Required in every trading command.
+
+    """
+    margin_mode: Annotated[MarginMode, Field(alias="marginMode")]
+    """
+    `portfolio` is Bybit only.
+    """
+    instrument: Instrument | None = None
+    """
+    The instrument to switch. Omitted switches the whole account. Not
+    every connector supports both: one that does not rejects the
+    request with 400.
+
+    """
+
+
+class SettingAppliedResponse(BaseModel):
+    """
+    The exchange applied the setting.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    request_id: Annotated[str, Field(alias="requestId")]
+
+
+class HistoryRange(BaseModel):
+    """
+    The period whose history Charting has synchronized from the exchange
+    and can serve, not the times of the first and last rows.
+
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    from_: Annotated[AwareDatetime | None, Field(alias="from")] = None
+    to: AwareDatetime | None = None
+
+
+class TpSlLeg(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    pair_id: Annotated[str | None, Field(alias="pairId")] = None
+    """
+    Both legs of one pair carry it; `pairId` of /api/v1/trading/position/add-tpsl.
+    """
+    pair_created_at: Annotated[AwareDatetime | None, Field(alias="pairCreatedAt")] = None
+
+
+class OrderStatus(StrEnum):
+    ACCEPTED = "accepted"
+    PLACED = "placed"
+    PENDING = "pending"
+    PARTIALLY_FILLED = "partiallyFilled"
+    FILLED = "filled"
+    PARTIALLY_FILLED_CLOSED = "partiallyFilledClosed"
+    REJECTED = "rejected"
+    CANCELED = "canceled"
+    CLOSED = "closed"
+
+
+class OrderKind(StrEnum):
+    """
+    What the order does. `other` is a kind this API version does not describe; `exchangeOrderType` then names it.
+    """
+
+    MARKET = "market"
+    LIMIT = "limit"
+    TAKE_PROFIT_MARKET = "takeProfitMarket"
+    TAKE_PROFIT_LIMIT = "takeProfitLimit"
+    STOP_LOSS_MARKET = "stopLossMarket"
+    STOP_LOSS_LIMIT = "stopLossLimit"
+    CONDITIONAL_MARKET = "conditionalMarket"
+    CONDITIONAL_LIMIT = "conditionalLimit"
+    TPSL = "tpsl"
+    TRAILING_STOP_MARKET = "trailingStopMarket"
+    TRAILING_STOP_LIMIT = "trailingStopLimit"
+    OTHER = "other"
+
+
+class OrderType(StrEnum):
+    MARKET = "market"
+    LIMIT = "limit"
+
+
+class StopOrderType(StrEnum):
+    TAKE_PROFIT = "takeProfit"
+    STOP_LOSS = "stopLoss"
+    TRAILING_STOP = "trailingStop"
+    STOP = "stop"
+    PARTIAL_TAKE_PROFIT = "partialTakeProfit"
+    PARTIAL_STOP_LOSS = "partialStopLoss"
+    TPSL_ORDER = "tpslOrder"
+    OCO_ORDER = "ocoOrder"
+    BIDIRECTIONAL_TPSL_ORDER = "bidirectionalTpslOrder"
+    MM_RATE_CLOSE = "mmRateClose"
+    TRAILING_PROFIT = "trailingProfit"
+
+
+class PositionSideOrBoth(StrEnum):
+    LONG = "long"
+    SHORT = "short"
+    BOTH = "both"
+
+
+class TrailingStopDistanceState(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    price: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
+    """
+    Decimal number as a string.
+    """
+    percent: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
+    """
+    Decimal number as a string.
+    """
+
+
+class TrailingStopActivationState(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    price: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
+    """
+    Decimal number as a string.
+    """
+    direction: TriggerDirection | None = None
+
+
+class BybitOrder(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    cum_exec_fee: Annotated[
+        str | None,
+        Field(alias="cumExecFee", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    tpsl_mode: Annotated[str | None, Field(alias="tpslMode")] = None
+    trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
+    tp_trigger_by: Annotated[TriggerBy | None, Field(alias="tpTriggerBy")] = None
+    sl_trigger_by: Annotated[TriggerBy | None, Field(alias="slTriggerBy")] = None
+
+
+class BinanceSpotOrder(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_list_id: Annotated[str | None, Field(alias="orderListId")] = None
+    """
+    Id of the OCO/OTO/OTOCO list the order is a leg of. Cancelling any leg cancels the whole list.
+    """
+    waits_for_working_order: Annotated[bool | None, Field(alias="waitsForWorkingOrder")] = None
+    """
+    A pending leg of an OTO/OTOCO list whose working order has not filled yet.
+    """
+
+
+class ExnessOrder(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    exness_order_type: Annotated[str | None, Field(alias="exnessOrderType")] = None
+    reason: str | None = None
+    event_id: Annotated[str | None, Field(alias="eventId")] = None
+    operation_id: Annotated[str | None, Field(alias="operationId")] = None
+    parent_operation_id: Annotated[str | None, Field(alias="parentOperationId")] = None
+    client_request_id: Annotated[str | None, Field(alias="clientRequestId")] = None
+    transaction_status: Annotated[str | None, Field(alias="transactionStatus")] = None
+
+
+class ExecType(StrEnum):
+    TRADE = "trade"
+    FUNDING = "funding"
+    ADL_TRADE = "adlTrade"
+    BUST_TRADE = "bustTrade"
+    SETTLE = "settle"
+    DELIVERY = "delivery"
+    BLOCK_TRADE = "blockTrade"
+
+
+class BybitExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    mark_price: Annotated[
+        str | None,
+        Field(alias="markPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    closed_size: Annotated[
+        str | None,
+        Field(alias="closedSize", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+    stop_order_type: Annotated[StopOrderType | None, Field(alias="stopOrderType")] = None
+
+
+class BinanceSpotExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+
+
+class BinanceUsdmExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+
+
+class ExnessExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    deal_type: Annotated[str | None, Field(alias="dealType")] = None
+    position_id: Annotated[str | None, Field(alias="positionId")] = None
+    profit_currency: Annotated[str | None, Field(alias="profitCurrency")] = None
+    """
+    Currency of `execPnl`.
+    """
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+    open_spread: Annotated[
+        str | None,
+        Field(alias="openSpread", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    In pips; Zero and Raw Spread accounts of partner keys only.
+    """
+    close_spread: Annotated[
+        str | None,
+        Field(alias="closeSpread", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    event_id: Annotated[str | None, Field(alias="eventId")] = None
+    operation_id: Annotated[str | None, Field(alias="operationId")] = None
+    parent_operation_id: Annotated[str | None, Field(alias="parentOperationId")] = None
+    client_request_id: Annotated[str | None, Field(alias="clientRequestId")] = None
+    transaction_status: Annotated[str | None, Field(alias="transactionStatus")] = None
+
+
+class LighterExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+
+
+class AsterExecution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
+
+
 class ExnessTotals(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -576,45 +974,6 @@ class BybitBalance(BaseModel):
     """
     Decimal number as a string.
     """
-
-
-class TpSlLeg(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    pair_id: Annotated[str | None, Field(alias="pairId")] = None
-    """
-    Both legs of one pair carry it; `pairId` of /api/v1/trading/position/add-tpsl.
-    """
-    pair_created_at: Annotated[AwareDatetime | None, Field(alias="pairCreatedAt")] = None
-
-
-class OrderStatus(StrEnum):
-    ACCEPTED = "accepted"
-    PLACED = "placed"
-    PENDING = "pending"
-    PARTIALLY_FILLED = "partiallyFilled"
-    FILLED = "filled"
-    PARTIALLY_FILLED_CLOSED = "partiallyFilledClosed"
-    REJECTED = "rejected"
-    CANCELED = "canceled"
-    CLOSED = "closed"
-
-
-class PositionSideOrBoth(StrEnum):
-    LONG = "long"
-    SHORT = "short"
-    BOTH = "both"
-
-
-class ExecType(StrEnum):
-    TRADE = "trade"
-    FUNDING = "funding"
-    ADL_TRADE = "adlTrade"
-    BUST_TRADE = "bustTrade"
-    SETTLE = "settle"
-    DELIVERY = "delivery"
-    BLOCK_TRADE = "blockTrade"
 
 
 class DecimalBounds(BaseModel):
@@ -852,70 +1211,6 @@ class SpotMarginBorrow(BaseModel):
     """
 
 
-class MarginMode(StrEnum):
-    CROSS = "cross"
-    ISOLATED = "isolated"
-    PORTFOLIO = "portfolio"
-
-
-class OrderKind(StrEnum):
-    """
-    What the order does. `other` is a kind this API version does not describe; `exchangeOrderType` then names it.
-    """
-
-    MARKET = "market"
-    LIMIT = "limit"
-    TAKE_PROFIT_MARKET = "takeProfitMarket"
-    TAKE_PROFIT_LIMIT = "takeProfitLimit"
-    STOP_LOSS_MARKET = "stopLossMarket"
-    STOP_LOSS_LIMIT = "stopLossLimit"
-    CONDITIONAL_MARKET = "conditionalMarket"
-    CONDITIONAL_LIMIT = "conditionalLimit"
-    TPSL = "tpsl"
-    TRAILING_STOP_MARKET = "trailingStopMarket"
-    TRAILING_STOP_LIMIT = "trailingStopLimit"
-    OTHER = "other"
-
-
-class StopOrderType(StrEnum):
-    TAKE_PROFIT = "takeProfit"
-    STOP_LOSS = "stopLoss"
-    TRAILING_STOP = "trailingStop"
-    STOP = "stop"
-    PARTIAL_TAKE_PROFIT = "partialTakeProfit"
-    PARTIAL_STOP_LOSS = "partialStopLoss"
-    TPSL_ORDER = "tpslOrder"
-    OCO_ORDER = "ocoOrder"
-    BIDIRECTIONAL_TPSL_ORDER = "bidirectionalTpslOrder"
-    MM_RATE_CLOSE = "mmRateClose"
-    TRAILING_PROFIT = "trailingProfit"
-
-
-class TrailingStopActivationState(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    price: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    direction: TriggerDirection | None = None
-
-
-class TrailingStopDistanceState(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    price: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    percent: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-
-
 class HmrLeveragePeriod(BaseModel):
     """
     Higher margin requirements (Exness): a window in which the exchange caps
@@ -943,55 +1238,6 @@ class HmrLeveragePeriod(BaseModel):
     """
     Leverage applied to what is opened during the window.
     """
-
-
-class ExnessOrder(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    exness_order_type: Annotated[str | None, Field(alias="exnessOrderType")] = None
-    reason: str | None = None
-    event_id: Annotated[str | None, Field(alias="eventId")] = None
-    operation_id: Annotated[str | None, Field(alias="operationId")] = None
-    parent_operation_id: Annotated[str | None, Field(alias="parentOperationId")] = None
-    client_request_id: Annotated[str | None, Field(alias="clientRequestId")] = None
-    transaction_status: Annotated[str | None, Field(alias="transactionStatus")] = None
-
-
-class BinanceSpotOrder(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    order_list_id: Annotated[str | None, Field(alias="orderListId")] = None
-    """
-    Id of the OCO/OTO/OTOCO list the order is a leg of. Cancelling any leg cancels the whole list.
-    """
-    waits_for_working_order: Annotated[bool | None, Field(alias="waitsForWorkingOrder")] = None
-    """
-    A pending leg of an OTO/OTOCO list whose working order has not filled yet.
-    """
-
-
-class BybitOrder(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    cum_exec_fee: Annotated[
-        str | None,
-        Field(alias="cumExecFee", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    tpsl_mode: Annotated[str | None, Field(alias="tpslMode")] = None
-    trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
-    tp_trigger_by: Annotated[TriggerBy | None, Field(alias="tpTriggerBy")] = None
-    sl_trigger_by: Annotated[TriggerBy | None, Field(alias="slTriggerBy")] = None
-
-
-class OrderType(StrEnum):
-    MARKET = "market"
-    LIMIT = "limit"
 
 
 class ExnessPosition(BaseModel):
@@ -1797,6 +2043,48 @@ class MarketOrderCapabilities(BaseModel):
     trailing_stop: Annotated[TrailingStopCapabilities | None, Field(alias="trailingStop")] = None
 
 
+class TrailingStopState(BaseModel):
+    """
+    Same shape as `order.trailingStop` of /api/v1/trading/order/create.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    distance: TrailingStopDistanceState | None = None
+    activation: TrailingStopActivationState | None = None
+    trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
+
+
+class OrderExchangeSpecific(BaseModel):
+    """
+    Fields only one exchange reports. At most one arm is set.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    bybit: BybitOrder | None = None
+    binance_spot: Annotated[BinanceSpotOrder | None, Field(alias="binanceSpot")] = None
+    exness: ExnessOrder | None = None
+
+
+class ExecutionExchangeSpecific(BaseModel):
+    """
+    Fields only one exchange reports. At most one arm is set.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    bybit: BybitExecution | None = None
+    binance_spot: Annotated[BinanceSpotExecution | None, Field(alias="binanceSpot")] = None
+    binance_usdm: Annotated[BinanceUsdmExecution | None, Field(alias="binanceUsdm")] = None
+    lighter: LighterExecution | None = None
+    aster: AsterExecution | None = None
+    exness: ExnessExecution | None = None
+
+
 class TotalsExchangeSpecific(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -1858,114 +2146,6 @@ class ExnessAccountSettings(BaseModel):
     """
     The window in force, or else the nearest upcoming one. While it is in force `leverageBuy`/`leverageSell` carry its leverage.
     """
-
-
-class TrailingStopState(BaseModel):
-    """
-    Same shape as `order.trailingStop` of /api/v1/trading/order/create.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    distance: TrailingStopDistanceState | None = None
-    activation: TrailingStopActivationState | None = None
-    trigger_by: Annotated[TriggerBy | None, Field(alias="triggerBy")] = None
-
-
-class OrderExchangeSpecific(BaseModel):
-    """
-    Fields only one exchange reports. At most one arm is set.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    bybit: BybitOrder | None = None
-    binance_spot: Annotated[BinanceSpotOrder | None, Field(alias="binanceSpot")] = None
-    exness: ExnessOrder | None = None
-
-
-class ExnessExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    deal_type: Annotated[str | None, Field(alias="dealType")] = None
-    position_id: Annotated[str | None, Field(alias="positionId")] = None
-    profit_currency: Annotated[str | None, Field(alias="profitCurrency")] = None
-    """
-    Currency of `execPnl`.
-    """
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-    open_spread: Annotated[
-        str | None,
-        Field(alias="openSpread", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    In pips; Zero and Raw Spread accounts of partner keys only.
-    """
-    close_spread: Annotated[
-        str | None,
-        Field(alias="closeSpread", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    event_id: Annotated[str | None, Field(alias="eventId")] = None
-    operation_id: Annotated[str | None, Field(alias="operationId")] = None
-    parent_operation_id: Annotated[str | None, Field(alias="parentOperationId")] = None
-    client_request_id: Annotated[str | None, Field(alias="clientRequestId")] = None
-    transaction_status: Annotated[str | None, Field(alias="transactionStatus")] = None
-
-
-class LighterExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-
-
-class AsterExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-
-
-class BinanceUsdmExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-
-
-class BinanceSpotExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-
-
-class BybitExecution(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    mark_price: Annotated[
-        str | None,
-        Field(alias="markPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    closed_size: Annotated[
-        str | None,
-        Field(alias="closedSize", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    order_type: Annotated[OrderType | None, Field(alias="orderType")] = None
-    stop_order_type: Annotated[StopOrderType | None, Field(alias="stopOrderType")] = None
 
 
 class PositionExchangeSpecific(BaseModel):
@@ -2081,105 +2261,6 @@ class PlaceOrderCapabilities(BaseModel):
     is_leverage: Annotated[bool | None, Field(alias="isLeverage")] = None
     """
     Whether `isLeverage` is accepted.
-    """
-
-
-class Totals(BaseModel):
-    """
-    Account-wide figures, in the account's valuation currency.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    equity: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    available_balance: Annotated[
-        str | None,
-        Field(
-            alias="availableBalance",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    perpetual_unrealized_pnl: Annotated[
-        str | None,
-        Field(
-            alias="perpetualUnrealizedPnl",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    initial_margin: Annotated[
-        str | None,
-        Field(alias="initialMargin", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    exchange_specific: Annotated[TotalsExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
-    """
-    Fields only one exchange reports.
-    """
-
-
-class Balance(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    asset: str
-    equity: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
-    """
-    Decimal number as a string.
-    """
-    wallet_balance: Annotated[
-        str | None,
-        Field(alias="walletBalance", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    available_balance: Annotated[
-        str | None,
-        Field(
-            alias="availableBalance",
-            examples=["0.001"],
-            pattern="^-?[0-9]+(\\.[0-9]+)?$",
-        ),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    unrealized_pnl: Annotated[
-        str | None,
-        Field(alias="unrealizedPnl", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    usd_value: Annotated[
-        str | None,
-        Field(alias="usdValue", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    precision: int | None = None
-    """
-    Decimal places to display the asset's amounts with. Absent when the exchange does not report it.
-    """
-    collateral: bool | None = None
-    exchange_specific: Annotated[BalanceExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
-    """
-    Fields only one exchange reports.
     """
 
 
@@ -2326,6 +2407,199 @@ class OrderState(BaseModel):
     """
     updated_at: Annotated[AwareDatetime | None, Field(alias="updatedAt")] = None
     exchange_specific: Annotated[OrderExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
+
+
+class Execution(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    exec_id: Annotated[str, Field(alias="execId")]
+    """
+    The exchange's id of the execution, unique within an account. Deduplicate fills by `accountId` and `execId`.
+    """
+    order_id: Annotated[str, Field(alias="orderId")]
+    """
+    Charting id of the order the execution belongs to.
+    """
+    exchange_order_id: Annotated[str | None, Field(alias="exchangeOrderId")] = None
+    instrument: Instrument
+    market_type: Annotated[MarketType | None, Field(alias="marketType")] = None
+    contract_type: Annotated[ContractType | None, Field(alias="contractType")] = None
+    connector_code: Annotated[str | None, Field(alias="connectorCode", examples=["binance_usdm"])] = None
+    """
+    Exchange connector the account trades the instrument through, such as
+    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
+    /api/v1/trading/account/list. Required in every trading command.
+
+    """
+    label: Annotated[str | None, Field(examples=["grid-btc-1"])] = None
+    side: Side
+    exec_type: Annotated[ExecType, Field(alias="execType")]
+    """
+    A regular fill is `trade`; the others are funding fees, auto-deleveraging, liquidation, settlement and delivery executions.
+    """
+    exec_price: Annotated[
+        str,
+        Field(alias="execPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ]
+    """
+    Decimal number as a string.
+    """
+    exec_quantity: Annotated[
+        str,
+        Field(alias="execQuantity", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ]
+    """
+    Decimal number as a string.
+    """
+    exec_value: Annotated[
+        str | None,
+        Field(alias="execValue", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Executed value in `quoteCurrency`.
+    """
+    quote_currency: Annotated[str | None, Field(alias="quoteCurrency")] = None
+    exec_fee: Annotated[
+        str | None,
+        Field(alias="execFee", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    fee_currency: Annotated[str | None, Field(alias="feeCurrency")] = None
+    fee_rate: Annotated[
+        str | None,
+        Field(alias="feeRate", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    is_maker: Annotated[bool | None, Field(alias="isMaker")] = None
+    exec_pnl: Annotated[
+        str | None,
+        Field(alias="execPnl", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Realized PnL of this execution.
+    """
+    exec_time: Annotated[AwareDatetime, Field(alias="execTime")]
+    value_usdt: Annotated[
+        str | None,
+        Field(alias="valueUsdt", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    user_rebate_usdt: Annotated[
+        str | None,
+        Field(alias="userRebateUsdt", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Can arrive later in an `executionRebate` frame.
+    """
+    order_kind: Annotated[OrderKind | None, Field(alias="orderKind")] = None
+    exchange_order_type: Annotated[str | None, Field(alias="exchangeOrderType")] = None
+    exchange_specific: Annotated[ExecutionExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
+
+
+class Totals(BaseModel):
+    """
+    Account-wide figures, in the account's valuation currency.
+    """
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    equity: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
+    """
+    Decimal number as a string.
+    """
+    available_balance: Annotated[
+        str | None,
+        Field(
+            alias="availableBalance",
+            examples=["0.001"],
+            pattern="^-?[0-9]+(\\.[0-9]+)?$",
+        ),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    perpetual_unrealized_pnl: Annotated[
+        str | None,
+        Field(
+            alias="perpetualUnrealizedPnl",
+            examples=["0.001"],
+            pattern="^-?[0-9]+(\\.[0-9]+)?$",
+        ),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    initial_margin: Annotated[
+        str | None,
+        Field(alias="initialMargin", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    exchange_specific: Annotated[TotalsExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
+    """
+    Fields only one exchange reports.
+    """
+
+
+class Balance(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    asset: str
+    equity: Annotated[str | None, Field(examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$")] = None
+    """
+    Decimal number as a string.
+    """
+    wallet_balance: Annotated[
+        str | None,
+        Field(alias="walletBalance", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    available_balance: Annotated[
+        str | None,
+        Field(
+            alias="availableBalance",
+            examples=["0.001"],
+            pattern="^-?[0-9]+(\\.[0-9]+)?$",
+        ),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    unrealized_pnl: Annotated[
+        str | None,
+        Field(alias="unrealizedPnl", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    usd_value: Annotated[
+        str | None,
+        Field(alias="usdValue", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
+    ] = None
+    """
+    Decimal number as a string.
+    """
+    precision: int | None = None
+    """
+    Decimal places to display the asset's amounts with. Absent when the exchange does not report it.
+    """
+    collateral: bool | None = None
+    exchange_specific: Annotated[BalanceExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
+    """
+    Fields only one exchange reports.
+    """
 
 
 class Position(BaseModel):
@@ -2480,22 +2754,6 @@ class AccountSettingsExchangeSpecific(BaseModel):
     exness: ExnessAccountSettings | None = None
 
 
-class ExecutionExchangeSpecific(BaseModel):
-    """
-    Fields only one exchange reports. At most one arm is set.
-    """
-
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    bybit: BybitExecution | None = None
-    binance_spot: Annotated[BinanceSpotExecution | None, Field(alias="binanceSpot")] = None
-    binance_usdm: Annotated[BinanceUsdmExecution | None, Field(alias="binanceUsdm")] = None
-    lighter: LighterExecution | None = None
-    aster: AsterExecution | None = None
-    exness: ExnessExecution | None = None
-
-
 class SnapshotFrame(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -2545,6 +2803,18 @@ class OrderFrame(BaseModel):
     order: OrderState
 
 
+class ExecutionFrame(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    type: Literal["execution"]
+    seq: Annotated[int, Field(ge=1)]
+    """
+    Number of the data frame within this connection, starting at 1 with the snapshot.
+    """
+    execution: Execution
+
+
 class PositionFrame(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -2577,6 +2847,40 @@ class BalanceFrame(BaseModel):
     balances: list[Balance]
     """
     The balances that changed.
+    """
+
+
+class EventsStreamFrame(
+    RootModel[
+        SnapshotFrame
+        | OrderFrame
+        | ExecutionFrame
+        | PositionFrame
+        | BalanceFrame
+        | CommandErrorFrame
+        | MarginModeFrame
+        | SpotMarginTradeFrame
+        | ExecutionRebateFrame
+        | WarningFrame
+        | ErrorFrame
+    ]
+):
+    root: Annotated[
+        SnapshotFrame
+        | OrderFrame
+        | ExecutionFrame
+        | PositionFrame
+        | BalanceFrame
+        | CommandErrorFrame
+        | MarginModeFrame
+        | SpotMarginTradeFrame
+        | ExecutionRebateFrame
+        | WarningFrame
+        | ErrorFrame,
+        Field(discriminator="type"),
+    ]
+    """
+    A frame of the `eventsStream` channel, by its `type`.
     """
 
 
@@ -2615,98 +2919,48 @@ class ConnectorMarkets(BaseModel):
     cfd: MarketCapabilities | None = None
 
 
-class Execution(BaseModel):
+class OrderHistoryResponse(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
     )
-    exec_id: Annotated[str, Field(alias="execId")]
+    orders: list[OrderState]
     """
-    The exchange's id of the execution. Deduplicate fills by it.
+    Closed orders, the most recently updated first.
     """
-    order_id: Annotated[str, Field(alias="orderId")]
+    next_cursor: Annotated[str | None, Field(alias="nextCursor")] = None
     """
-    Charting id of the order the execution belongs to.
-    """
-    exchange_order_id: Annotated[str | None, Field(alias="exchangeOrderId")] = None
-    instrument: Instrument
-    market_type: Annotated[MarketType | None, Field(alias="marketType")] = None
-    contract_type: Annotated[ContractType | None, Field(alias="contractType")] = None
-    connector_code: Annotated[str | None, Field(alias="connectorCode", examples=["binance_usdm"])] = None
-    """
-    Exchange connector the account trades the instrument through, such as
-    `binance_spot` or `binance_usdm`, as listed in `connectorCodes` by
-    /api/v1/trading/account/list. Required in every trading command.
+    Pass it as `cursor` to get the next page. Absent on the last page,
+    and only then: a page can be shorter than `limit` and still not be
+    the last one.
 
     """
-    label: Annotated[str | None, Field(examples=["grid-btc-1"])] = None
-    side: Side
-    exec_type: Annotated[ExecType, Field(alias="execType")]
+    available_history: Annotated[HistoryRange | None, Field(alias="availableHistory")] = None
+    max_history_seconds: Annotated[int | None, Field(alias="maxHistorySeconds")] = None
     """
-    A regular fill is `trade`; the others are funding fees, auto-deleveraging, liquidation, settlement and delivery executions.
+    How far back the connector keeps history, in seconds.
     """
-    exec_price: Annotated[
-        str,
-        Field(alias="execPrice", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ]
+
+
+class ExecutionHistoryResponse(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    executions: list[Execution]
     """
-    Decimal number as a string.
+    Executions, the most recent first.
     """
-    exec_quantity: Annotated[
-        str,
-        Field(alias="execQuantity", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ]
+    next_cursor: Annotated[str | None, Field(alias="nextCursor")] = None
     """
-    Decimal number as a string.
+    Pass it as `cursor` to get the next page. Absent on the last page,
+    and only then: a page can be shorter than `limit` and still not be
+    the last one.
+
     """
-    exec_value: Annotated[
-        str | None,
-        Field(alias="execValue", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
+    available_history: Annotated[HistoryRange | None, Field(alias="availableHistory")] = None
+    max_history_seconds: Annotated[int | None, Field(alias="maxHistorySeconds")] = None
     """
-    Executed value in `quoteCurrency`.
+    How far back the connector keeps history, in seconds.
     """
-    quote_currency: Annotated[str | None, Field(alias="quoteCurrency")] = None
-    exec_fee: Annotated[
-        str | None,
-        Field(alias="execFee", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    fee_currency: Annotated[str | None, Field(alias="feeCurrency")] = None
-    fee_rate: Annotated[
-        str | None,
-        Field(alias="feeRate", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    is_maker: Annotated[bool | None, Field(alias="isMaker")] = None
-    exec_pnl: Annotated[
-        str | None,
-        Field(alias="execPnl", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Realized PnL of this execution.
-    """
-    exec_time: Annotated[AwareDatetime, Field(alias="execTime")]
-    value_usdt: Annotated[
-        str | None,
-        Field(alias="valueUsdt", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Decimal number as a string.
-    """
-    user_rebate_usdt: Annotated[
-        str | None,
-        Field(alias="userRebateUsdt", examples=["0.001"], pattern="^-?[0-9]+(\\.[0-9]+)?$"),
-    ] = None
-    """
-    Can arrive later in an `executionRebate` frame.
-    """
-    order_kind: Annotated[OrderKind | None, Field(alias="orderKind")] = None
-    exchange_order_type: Annotated[str | None, Field(alias="exchangeOrderType")] = None
-    exchange_specific: Annotated[ExecutionExchangeSpecific | None, Field(alias="exchangeSpecific")] = None
 
 
 class InstrumentInfo(BaseModel):
@@ -2903,52 +3157,6 @@ class AccountSettingsFrame(BaseModel):
     Number of the data frame within this connection, starting at 1 with the snapshot.
     """
     account_settings: Annotated[AccountSettings, Field(alias="accountSettings")]
-
-
-class ExecutionFrame(BaseModel):
-    model_config = ConfigDict(
-        populate_by_name=True,
-    )
-    type: Literal["execution"]
-    seq: Annotated[int, Field(ge=1)]
-    """
-    Number of the data frame within this connection, starting at 1 with the snapshot.
-    """
-    execution: Execution
-
-
-class EventsStreamFrame(
-    RootModel[
-        SnapshotFrame
-        | OrderFrame
-        | ExecutionFrame
-        | PositionFrame
-        | BalanceFrame
-        | CommandErrorFrame
-        | MarginModeFrame
-        | SpotMarginTradeFrame
-        | ExecutionRebateFrame
-        | WarningFrame
-        | ErrorFrame
-    ]
-):
-    root: Annotated[
-        SnapshotFrame
-        | OrderFrame
-        | ExecutionFrame
-        | PositionFrame
-        | BalanceFrame
-        | CommandErrorFrame
-        | MarginModeFrame
-        | SpotMarginTradeFrame
-        | ExecutionRebateFrame
-        | WarningFrame
-        | ErrorFrame,
-        Field(discriminator="type"),
-    ]
-    """
-    A frame of the `eventsStream` channel, by its `type`.
-    """
 
 
 class OrderDataStreamFrame(

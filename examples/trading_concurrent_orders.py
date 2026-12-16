@@ -1,7 +1,7 @@
 """Places a grid of limit orders on your first account concurrently, waits until the exchange has
 them all, then cancels the grid by its label.
 
-An account has at most 4 requests in flight at once, whichever of its API keys sends them; a fifth
+An account has at most 50 requests in flight at once, whichever of its API keys sends them; the 51st
 is rejected with 429. A semaphore keeps the grid under that limit. The orders share a `label`, so
 that cancelling the grid leaves orders placed by hand or by other scripts alone.
 
@@ -34,7 +34,7 @@ INSTRUMENT = Instrument(exchange="CXBPOT", symbol="BTC/USDT")
 QUANTITY = "0.001"
 PRICES = ["10000", "9900", "9800", "9700", "9600", "9500"]
 LABEL = "grid-example"
-MAX_IN_FLIGHT = 4
+MAX_IN_FLIGHT = 50
 
 
 async def main() -> None:

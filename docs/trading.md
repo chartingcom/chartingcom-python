@@ -9,27 +9,6 @@ the `chartingcom` package.
 - The data models are generated from the API's contracts. The client, signing,
   retries and streams are hand-written.
 
-## Supported exchanges
-
-You trade on the exchange accounts you connected to Charting. Each account
-trades through one or more connectors; a request names both.
-
-| Exchange | `connector_code` | `instrument.exchange` | Markets |
-|---|---|---|---|
-| Binance | `binance_spot` | `CXBNCE` | spot |
-| Binance | `binance_usdm` | `CXBNF8` | USDⓈ-M linear perpetuals |
-| Bybit | `bybit` | `CXBPOT` (spot), `CXBYBT` (perpetuals) | spot, spot margin, linear and inverse perpetuals |
-| Exness | `exness` | `FXEXTS`, or the code of the account's type | CFDs |
-| Lighter | `lighter` | `CXLGHT` | spot, linear perpetuals |
-
-- A Binance account has both Binance connectors.
-- `list_accounts()` returns each account's `connector_codes` and `exchanges`.
-  Use those values, not this table, in your requests.
-- Symbols are the ones the marketdata API returns for the exchange
-  (`/api/v1/marketdata/exchanges/{exchange}/securities`). For example,
-  `BTC/USDT` is spot, `BTC/USDT.P` is a linear perpetual, `BTC/USD.IP` is an
-  inverse perpetual, and `EUR/USD` is an Exness CFD.
-
 ## API key
 
 1. Open [Account settings](https://charting.com/settings/account), then
@@ -81,6 +60,54 @@ python3 -m venv .venv
 
 Run your code with `.venv/bin/python`, or after `source .venv/bin/activate`.
 
+## Supported exchanges
+
+You trade on the exchange accounts you connected to Charting. Each account
+trades through one or more connectors; a request names both.
+
+| Exchange | `connector_code` | `instrument.exchange` | Markets |
+|---|---|---|---|
+| Binance | `binance_spot` | `CXBNCE` | spot |
+| Binance | `binance_usdm` | `CXBNF8` | USDⓈ-M linear perpetuals |
+| Bybit | `bybit` | `CXBPOT` (spot), `CXBYBT` (perpetuals) | spot, spot margin, linear and inverse perpetuals |
+| Exness | `exness` | `FXEXTS`, or the code of the account's type | CFDs |
+| Lighter | `lighter` | `CXLGHT` | spot, linear perpetuals |
+
+- A Binance account has both Binance connectors.
+- `list_accounts()` returns each account's `connector_codes` and `exchanges`.
+  Use those values, not this table, in your requests.
+- Symbols are Charting's, not the exchange's: `BTC/USDT` is spot,
+  `BTC/USDT.P` is a linear perpetual, `BTC/USD.IP` is an inverse perpetual,
+  and `EUR/USD` is an Exness CFD. To find one from the exchange's own ticker,
+  see [Finding an instrument](#finding-an-instrument).
+
+## Finding an instrument
+
+An `Instrument` names a security by Charting's exchange code and symbol
+(`CXBPOT`, `BTC/USDT`), not by the exchange's ticker (`BTCUSDT`). Take the
+exchange code from the account, and look the symbol up by the exchange's
+ticker with `chartingcom.marketdata`, whose securities carry both:
+
+```python
+from chartingcom.marketdata import AsyncMarketdataClient
+from chartingcom.trading.models import Instrument
+
+accounts = await client.list_accounts()
+exchange = accounts.accounts[0].exchanges[0]  # for example CXBPOT, Bybit spot
+
+async with AsyncMarketdataClient(api_key=os.environ["CHARTING_MARKETDATA_API_KEY"]) as marketdata:
+    securities = await marketdata.list_exchange_securities(exchange)
+    security = next(s for s in securities.securities if s.source_symbol == "BTCUSDT")
+
+instrument = Instrument(exchange=exchange, symbol=security.symbol)  # BTC/USDT
+```
+
+- The marketdata API takes a key with the marketdata read scope
+  (`marketdata:all:read`), sent unsigned; see
+  [the marketdata docs](marketdata.md#api-key).
+- An exchange's spot and perpetual markets can have different codes (Bybit:
+  `CXBPOT`, `CXBYBT`): pick the one of the market you trade from `exchanges`.
+
 ## Quick start
 
 ```python
@@ -97,17 +124,19 @@ from chartingcom.trading.models import (
 async def main() -> None:
     async with AsyncTradingClient(
         api_key=os.environ["CHARTING_API_KEY"],
-        private_key=os.environ["CHARTING_PRIVATE_KEY"],  # the PEM text: -----BEGIN PRIVATE KEY----- ...
+        private_key=os.environ["CHARTING_PRIVATE_KEY"],  # the PEM text of private_key.pem
     ) as client:
         accounts = await client.list_accounts()
         account_id = accounts.accounts[0].account_id
+        # Charting's exchange code and symbol, not the exchange's ticker: see "Finding an instrument".
+        instrument = Instrument(exchange="CXBPOT", symbol="BTC/USDT")
 
         async with client.events(account_id, connector_code="bybit") as stream:
             placed = await client.place_order(
                 PlaceOrderRequest(
                     account_id=account_id,
                     connector_code="bybit",
-                    instrument=Instrument(exchange="CXBPOT", symbol="BTC/USDT"),
+                    instrument=instrument,
                     order=Order(side=Side.BUY, quantity="0.001",
                                 limit=LimitOrder(price="50000", time_in_force=TimeInForce.GTC)),
                 ),
@@ -128,7 +157,7 @@ if __name__ == "__main__":
 ```
 
 - `private_key` is the Ed25519 private key registered with the API key: its
-  unencrypted PEM text (`-----BEGIN PRIVATE KEY-----`, PKCS#8) as a `str` or
+  unencrypted PKCS#8 PEM text (the contents of `private_key.pem`) as a `str` or
   `bytes`, or a `cryptography` `Ed25519PrivateKey`. Keep it out of your code:
   read it from the environment or a file (`Path("key.pem").read_text()`).
 - `base_url` defaults to `https://public-api.charting.com`. Pass another for
@@ -152,11 +181,14 @@ account and its first connector:
 | `trading_market_order.py` | buys at the market price with a slippage tolerance and prints how it filled |
 | `trading_limit_order.py` | rounds the price and quantity to the instrument's steps, then places a limit order |
 | `trading_track_partial_fills.py` | follows a market order's fills one by one: deduplicates them and adds up quantity and fees |
-| `trading_concurrent_orders.py` | places a grid of limit orders concurrently, within the account's limit of 4 requests in flight, then cancels the grid by its label |
+| `trading_concurrent_orders.py` | places a grid of limit orders concurrently, within the account's limit of 50 requests in flight, then cancels the grid by its label |
 | `trading_recover_after_disconnect.py` | keeps open orders and positions up to date across reconnects and `warning` frames |
 | `trading_recover_unknown_command.py` | retries an order whose outcome is unknown with the same idempotency key, so it is placed once |
+| `trading_order_history.py` | prints the account's closed orders and executions of the last 7 days, page by page: the orders by `next_cursor` by hand, the executions with the iterator |
+| `trading_account_settings.py` | sets an instrument's margin mode and leverage, changing only what differs from the account's settings |
 
-Every script except the first three places real orders, at prices far below
+Every script except the first three and `trading_order_history.py` places
+real orders or changes settings, at prices far below
 the market where it can. `trading_market_order.py` and
 `trading_track_partial_fills.py` buy at the market.
 
@@ -290,6 +322,34 @@ most one is set:
 | `Balance` | `borrowed`, `accrued_interest` (spot margin) | | | |
 | `Totals` | | | `currency`, `leverage` | |
 
+## Account settings
+
+`set_leverage`, `set_position_mode` and `set_margin_mode` (on the client, with
+a request model) answer once the exchange applied
+the setting: the answer is a 200 with `request_id`, not a command. Without an
+instrument, a mode applies to the whole account.
+
+The exchange refuses a value the account already has (`InvalidRequestError`).
+Read `AccountSettings` from the order-data stream first and change only what
+differs.
+
+## History
+
+`get_order_history` and `get_execution_history` read one page of closed
+orders and of executions; `iter_order_history` and `iter_execution_history`
+walk every page.
+
+- A first page names the account and the filters: instrument, time range
+  (timezone-aware `datetime`s), and for orders status and side.
+- `next_cursor` names the next page and carries the first page's filters: pass
+  it alone, with `limit` if you like.
+- A page holds `limit` (`page_size`) rows: 1 to 500, 50 when omitted. Any
+  other value raises `ValueError` before a request is sent.
+- A page can be empty and still have a `next_cursor`: keep reading until a
+  page has none. `trading_order_history.py` reads pages by hand.
+- `available_history` and `max_history_seconds` say how far back the
+  exchange keeps history.
+
 ## Commands are asynchronous
 
 A trading command's answer (`place_order`, `cancel_order`, ...) is the
@@ -306,10 +366,11 @@ The SDK never waits for an outcome on its own.
 
 | Operation | Automatic retry |
 |---|---|
-| `list_accounts`, `get_connector_capabilities` | yes |
+| `list_accounts`, `get_connector_capabilities`, `get_order_history`, `get_execution_history` | yes |
 | `place_order` | yes, with the same `idempotency_key` and the same bytes: a repeat never places a second order |
 | `cancel_order` | yes: the contract says a repeated cancel never touches another order |
 | `amend_order`, `cancel_all_orders`, `close_position`, `close_all_positions`, `add_position_tp_sl` | never |
+| `set_leverage`, `set_position_mode`, `set_margin_mode` | never: a repeat of an applied setting is refused with 400 |
 
 - **What is retried:** 429 (after `Retry-After`), 5xx, and lost connections.
   The policy is `RetryPolicy(max_attempts=3)`: exponential backoff with full

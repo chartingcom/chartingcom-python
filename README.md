@@ -92,7 +92,7 @@ from chartingcom.trading.models import (
 async def main() -> None:
     async with AsyncTradingClient(
         api_key=os.environ["CHARTING_API_KEY"],
-        private_key=os.environ["CHARTING_PRIVATE_KEY"],  # the PEM text: -----BEGIN PRIVATE KEY----- ...
+        private_key=os.environ["CHARTING_PRIVATE_KEY"],  # the PEM text of private_key.pem
     ) as client:
         accounts = await client.list_accounts()
         account_id = accounts.accounts[0].account_id
@@ -146,10 +146,15 @@ Step by step:
 
 Next steps:
 - Other exchanges: change `connector_code` and `instrument`
-  ([supported exchanges](docs/trading.md#supported-exchanges)).
+  ([supported exchanges](docs/trading.md#supported-exchanges)); find an
+  instrument by the exchange's own ticker
+  ([finding an instrument](docs/trading.md#finding-an-instrument)).
 - Market, stop, trailing-stop and take-profit/stop-loss orders, and the
   fields of orders, fills and positions:
   [trading models](docs/trading.md#trading-models).
+- An account's settings (leverage, position and margin mode) and its order
+  and execution history: [account settings](docs/trading.md#account-settings),
+  [history](docs/trading.md#history).
 - What each connector accepts:
   [connector capabilities](docs/trading-capabilities.md).
 - Errors, retries and reconnecting streams: [docs/trading.md](docs/trading.md).

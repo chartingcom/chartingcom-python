@@ -1,11 +1,14 @@
 [project]
 name = "chartingcom"
-version = "0.2.0"
-description = "Official Python SDKs of the Charting APIs"
+version = "0.4.0"
+description = "Official Python SDK of the Charting APIs: algorithmic trading on crypto exchanges and forex/CFD brokers, order execution, and real-time and historical market data"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+authors = [
+    { name = "Vadim Mishanin", email = "v.mishanin@takeprofit.com" },
+]
 # Ranges, so the SDKs install next to their users' own pins; requirements.txt pins a tested set.
 dependencies = [
     "cryptography>=42",
@@ -13,16 +16,107 @@ dependencies = [
     "pydantic>=2.7,<3",
     "websockets>=14",
 ]
+keywords = [
+    # Trading
+    "trade",
+    "trading",
+    "trader",
+    "algorithmic",
+    "algorithmic trading",
+    "algotrading",
+    "algo trading",
+    "automated trading",
+    "quantitative trading",
+    "trading bot",
+    "trading strategy",
+    "trading API",
+    "trading SDK",
+    # Markets and asset classes
+    "finance",
+    "financial markets",
+    "crypto",
+    "cryptocurrency",
+    "crypto trading",
+    "bitcoin",
+    "btc",
+    "ethereum",
+    "forex",
+    "fx",
+    "cfd",
+    "futures",
+    "perpetual futures",
+    "perpetuals",
+    "derivatives",
+    "spot trading",
+    "margin trading",
+    # Market data
+    "market data",
+    "financial data",
+    "historical data",
+    "historical market data",
+    "real-time market data",
+    "live market data",
+    "price data",
+    "ohlc",
+    "ohlcv",
+    "candles",
+    "candlestick",
+    "time series",
+    # Execution and accounts
+    "order",
+    "orders",
+    "order execution",
+    "order management",
+    "positions",
+    "leverage",
+    "stop loss",
+    "take profit",
+    "trailing stop",
+    # API and connectivity
+    "api",
+    "sdk",
+    "python sdk",
+    "rest api",
+    "websocket",
+    "websockets",
+    "asyncio",
+    "async",
+    "exchange",
+    "exchanges",
+    "exchange API",
+    "crypto exchange",
+    "broker API",
+    "unified trading API",
+    # Exchanges and brokers
+    "binance",
+    "bybit",
+    "exness",
+    "lighter",
+    # Brand
+    "charting",
+    "charting.com",
+    "chartingcom",
+]
 classifiers = [
+    "Development Status :: 3 - Alpha",
     "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Information Technology",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
 ]
 
 [project.urls]
+Homepage = "https://charting.com"
+Documentation = "https://charting.com/docs"
 Repository = "https://github.com/chartingcom/chartingcom-python"
 
 [build-system]
