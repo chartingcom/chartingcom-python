@@ -2,7 +2,12 @@ name: Release
 
 # Push a tag v<version>, where <version> is project.version in pyproject.toml:
 #   git tag v0.1.0 && git push origin v0.1.0
-# Creates the GitHub release, with the sdist and the wheel attached.
+# Publishes the sdist and the wheel to PyPI, then creates the GitHub release with them attached.
+#
+# PyPI authenticates the upload with trusted publishing (OIDC), so the repository holds no token:
+# https://docs.pypi.org/trusted-publishers/using-a-publisher/
+# The publisher on PyPI must name owner chartingcom, repository chartingcom-python, workflow
+# release.yml and environment pypi.
 on:
   push:
     tags: ["v*"]
@@ -45,8 +50,27 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  github-release:
+  pypi:
     needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/chartingcom/
+    permissions:
+      # The OIDC token that PyPI exchanges for a short-lived upload token.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish the sdist and the wheel to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    # After PyPI, so every GitHub release is a version that can be installed.
+    needs: pypi
     runs-on: ubuntu-latest
     permissions:
       contents: write

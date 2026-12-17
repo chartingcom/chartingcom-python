@@ -1,6 +1,6 @@
 [project]
 name = "chartingcom"
-version = "0.4.0"
+version = "0.4.1"
 description = "Official Python SDK of the Charting APIs: algorithmic trading on crypto exchanges and forex/CFD brokers, order execution, and real-time and historical market data"
 readme = "README.md"
 requires-python = ">=3.12"
